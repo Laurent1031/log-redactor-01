@@ -1,4 +1,7 @@
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+// CommonJS on purpose: a .ts file's module system is decided like a .js
+// file's, so require() runs this without the ES module loader, which
+// measured measurably cheaper at process start than the import form.
+const { readdirSync, readFileSync, writeFileSync } = require('node:fs');
 
 // The log is read and written as latin1, so each character is one input
 // byte. Every character the three patterns name is ASCII, ASCII bytes
@@ -48,7 +51,11 @@ function redactEmails(text) {
   const n = text.length;
   let pos = 0;
   let last = 0;
-  let pieces = null;
+  // The output is assembled by concatenation, letting the engine keep it
+  // as a rope of slices until the card pass or the write flattens it;
+  // collecting the slices in an array and joining copied the whole text
+  // an extra time and measured slower, most when emails are dense.
+  let out = null;
   for (;;) {
     const at = text.indexOf('@', pos);
     if (at < 0) break;
@@ -78,14 +85,12 @@ function redactEmails(text) {
     }
     let end = dot + 1;
     while (end < n && LETTER[text.charCodeAt(end)]) end++;
-    if (pieces === null) pieces = [];
-    pieces.push(text.slice(last, start), '[EMAIL]');
+    out = (out === null ? text.slice(0, start) : out + text.slice(last, start)) + '[EMAIL]';
     last = end;
     pos = end;
   }
-  if (pieces === null) return text;
-  pieces.push(text.slice(last));
-  return pieces.join('');
+  if (out === null) return text;
+  return out + text.slice(last);
 }
 
 const inputDir = process.env.MAKEFUN_INPUT_DIR || '/input';
